@@ -17,9 +17,8 @@ RuleEngine is domain-agnostic. It can be used for file organisation, window mana
 ## Installation
 
 ```javascript
-hs.spoons.use("RuleEngine", {
-    source: "0x3444ac53/RuleEngine",
-    ref: "v0.1.0"
+hs.spoons.load("RuleEngine", {
+    source: "0x3444ac53/hs2-RuleEngine",
 });
 ```
 
@@ -51,6 +50,8 @@ Rules are evaluated in order. The first matching rule's action is invoked. If no
 
 Effects are represented by functions that defer execution until explicitly invoked.
 
+_a more in depth example can be found [here](https://github.com/0x3444ac53/hammerspoon2-config/blob/main/src/files.ts)_
+
 ## API
 
 ### Rule evaluation
@@ -76,10 +77,6 @@ Effects are represented by functions that defer execution until explicitly invok
 | `sequence(...actions)` | Compose any number of homogeneous effectful actions. |
 
 Effects are synchronous. If an action throws, subsequent actions are not executed. Actions should defer side effects until their returned effect is invoked.
-
-## TypeScript
-
-RuleEngine ships with TypeScript declarations, including generic type information for predicates, rules, actions and effects.
 
 ## Development
 
