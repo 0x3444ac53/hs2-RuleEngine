@@ -1,7 +1,12 @@
 import { evaluate, all, any, not } from "./rules";
-import { flatMap, then, sequence } from "./effects";
 
-const RuleEngine = {
+import {
+    flatMap,
+    then,
+    sequence,
+} from "./effects";
+
+export = {
     evaluate,
     all,
     any,
@@ -10,5 +15,3 @@ const RuleEngine = {
     then,
     sequence,
 };
-
-export = RuleEngine;

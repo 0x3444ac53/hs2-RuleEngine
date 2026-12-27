@@ -1,6 +1,6 @@
 import { evaluate, all, any, not } from "./rules";
 import { flatMap, then, sequence } from "./effects";
-declare const RuleEngine: {
+declare const _default: {
     evaluate: typeof evaluate;
     all: typeof all;
     any: typeof any;
@@ -9,7 +9,7 @@ declare const RuleEngine: {
     then: typeof then;
     sequence: typeof sequence;
 };
-export = RuleEngine;
+export = _default;
 
 declare global {
     interface HSSpoons {

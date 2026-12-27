@@ -1,7 +1,7 @@
 "use strict";
 const rules_1 = require("./rules");
 const effects_1 = require("./effects");
-const RuleEngine = {
+module.exports = {
     evaluate: rules_1.evaluate,
     all: rules_1.all,
     any: rules_1.any,
@@ -10,4 +10,3 @@ const RuleEngine = {
     then: effects_1.then,
     sequence: effects_1.sequence,
 };
-module.exports = RuleEngine;
