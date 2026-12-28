@@ -1,25 +1,21 @@
 import type { EventSource } from "./types";
 
-export interface Subscribable<Args extends unknown[]> {
-  setCallback(callback: (...args: Args) => void): unknown;
+export interface Subscribable<> {
   start(): unknown;
   stop(): unknown;
 }
 
 export function fromSubscription<Args extends unknown[], T>(
-  factory: () => Subscribable<Args>,
+  factory: (callback: (...args: Args) => void) => Subscribable,
   transform: (...args: Args) => Iterable<T>,
 ): EventSource<T> {
   return (emit) => {
-    const subscription = factory();
-    subscription.setCallback((...args) => {
+    const subscription = factory((...args) => {
       for (const event of transform(...args)) {
         emit(event);
       }
     });
-
     subscription.start();
-
     return () => {
       subscription.stop();
     };

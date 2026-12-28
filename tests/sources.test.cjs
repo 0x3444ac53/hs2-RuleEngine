@@ -48,6 +48,7 @@ function makeSubscription() {
   return {
     setCallback(fn) {
       callback = fn;
+      return this;
     },
 
     start() {
@@ -143,9 +144,9 @@ test("fromSubscription does not invoke its factory immediately", () => {
   let calls = 0;
 
   fromSubscription(
-    () => {
+    (callback) => {
       calls++;
-      return makeSubscription();
+      return makeSubscription().setCallback(callback);
     },
     (value) => [value],
   );
@@ -157,7 +158,7 @@ test("fromSubscription starts its subscription", () => {
   const fixture = makeSubscription();
 
   const source = fromSubscription(
-    () => fixture,
+    (callback) => fixture.setCallback(callback),
     (value) => [value],
   );
 
@@ -174,7 +175,7 @@ test("fromSubscription forwards transformed events", () => {
   const results = [];
 
   const source = fromSubscription(
-    () => fixture,
+    (callback) => fixture.setCallback(callback),
     (value) => [value * 2],
   );
 
@@ -193,7 +194,7 @@ test("fromSubscription supports multiple events per callback", () => {
   const results = [];
 
   const source = fromSubscription(
-    () => fixture,
+    (callback) => fixture.setCallback(callback),
     (...values) => values,
   );
 
@@ -212,7 +213,7 @@ test("fromSubscription cleanup stops the subscription", () => {
   const results = [];
 
   const source = fromSubscription(
-    () => fixture,
+    (callback) => fixture.setCallback(callback),
     (value) => [value],
   );
 
@@ -230,8 +231,8 @@ test("fromSubscription creates a fresh subscription on every start", () => {
   const subscriptions = [];
 
   const source = fromSubscription(
-    () => {
-      const fixture = makeSubscription();
+    (callback) => {
+      const fixture = makeSubscription().setCallback(callback);
       subscriptions.push(fixture);
       return fixture;
     },
@@ -251,6 +252,68 @@ test("fromSubscription creates a fresh subscription on every start", () => {
   second();
 
   assert.equal(subscriptions[1].stops(), 1);
+});
+
+test("fromSubscription supports callback property assignment", () => {
+  const results = [];
+  let running = false;
+  const resource = {
+    onChange: undefined,
+    start() { running = true; },
+    stop() { running = false; },
+    emit(value) {
+      if (running) this.onChange?.(value);
+    },
+  };
+
+  const source = fromSubscription(
+    (callback) => {
+      resource.onChange = callback;
+      return resource;
+    },
+    (value) => [value * 2],
+  );
+
+  const stop = source((value) => results.push(value));
+  resource.emit(3);
+  stop();
+  resource.emit(4);
+
+  assert.deepEqual(results, [6]);
+  assert.equal(running, false);
+});
+
+test("fromSubscription supports callbacks supplied during construction", () => {
+  const results = [];
+  let resource;
+
+  function createResource(callback) {
+    let running = false;
+    return {
+      start() { running = true; },
+      stop() { running = false; },
+      emit(...args) {
+        if (running) callback(...args);
+      },
+    };
+  }
+
+  const source = fromSubscription(
+    (callback) => {
+      resource = createResource(callback);
+      return resource;
+    },
+    (path, flags) => [{ path, flags }],
+  );
+
+  const stop = source((value) => results.push(value));
+  resource.emit("a", ["itemCreated"]);
+  stop();
+  resource.emit("b", ["itemRenamed"]);
+
+  assert.deepEqual(results, [
+    { path: "a", flags: ["itemCreated"] },
+  ]);
 });
 
 // mergeSources: Subscription

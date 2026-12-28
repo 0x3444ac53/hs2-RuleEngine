@@ -5,8 +5,7 @@ exports.fromIterable = fromIterable;
 exports.mergeSources = mergeSources;
 function fromSubscription(factory, transform) {
     return (emit) => {
-        const subscription = factory();
-        subscription.setCallback((...args) => {
+        const subscription = factory((...args) => {
             for (const event of transform(...args)) {
                 emit(event);
             }
