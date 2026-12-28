@@ -58,3 +58,5 @@ export function createEngine() {
 
   return { register, start, stop, stopAll, startAll, unregister, list };
 }
+
+export type Engine = ReturnType<typeof createEngine>;

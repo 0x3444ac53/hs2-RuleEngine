@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.not = exports.all = exports.any = exports.start = exports.process = exports.createEngine = void 0;
+var engine_1 = require("./engine");
+Object.defineProperty(exports, "createEngine", { enumerable: true, get: function () { return engine_1.createEngine; } });
+var automation_1 = require("./automation");
+Object.defineProperty(exports, "process", { enumerable: true, get: function () { return automation_1.process; } });
+Object.defineProperty(exports, "start", { enumerable: true, get: function () { return automation_1.start; } });
+var predicates_1 = require("./predicates");
+Object.defineProperty(exports, "any", { enumerable: true, get: function () { return predicates_1.any; } });
+Object.defineProperty(exports, "all", { enumerable: true, get: function () { return predicates_1.all; } });
+Object.defineProperty(exports, "not", { enumerable: true, get: function () { return predicates_1.not; } });
