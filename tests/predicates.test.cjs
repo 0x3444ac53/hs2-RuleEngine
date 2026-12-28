@@ -4,7 +4,7 @@ const {
   all,
   any,
   not,
-} = require("../RuleEngine.spoon2/predicates.js");
+} = require("../dist/predicates.js");
 
 const positive = (value) => value > 0;
 const even = (value) => value % 2 === 0;

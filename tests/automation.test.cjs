@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
 const { process, start } = require(
-  "../RuleEngine.spoon2/automation.js"
+  "../dist/automation.js"
 );
 
 // Test helpers

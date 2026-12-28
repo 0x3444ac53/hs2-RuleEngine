@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { createEngine } = require("../RuleEngine.spoon2/engine.js");
+const { createEngine } = require("../dist/engine.js");
 
 function makeAutomation(name, overrides = {}) {
   let subscriptions = 0;

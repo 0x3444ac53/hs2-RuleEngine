@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
   mergeSources,
-} = require("../RuleEngine.spoon2/sources.js");
+} = require("../dist/sources.js");
 
 function fromArray(values) {
   return (emit) => {

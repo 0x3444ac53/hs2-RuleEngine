@@ -3,7 +3,7 @@
         "target": "ES2020",
         "module": "CommonJS",
         "rootDir": "./src",
-        "outDir": "./RuleEngine.spoon2/",
+        "outDir": "./dist/",
         "declaration": true,
         "strict": true,
         "noEmitOnError": true
