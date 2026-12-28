@@ -17,10 +17,10 @@ function fromSubscription(factory, transform) {
         };
     };
 }
-function fromIterable(factory) {
+function fromIterable(factory, transform) {
     return (emit) => {
         for (const item of factory()) {
-            emit(item);
+            emit(transform ? transform(item) : item);
         }
         return undefined;
     };

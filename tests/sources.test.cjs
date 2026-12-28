@@ -265,6 +265,43 @@ test("mergeSources does not subscribe immediately", () => {
   assert.equal(second.subscriptions(), 0);
 });
 
+test("mergeSources combines adapted finite and persistent events", () => {
+  const results = [];
+  const persistent = makeSource();
+
+  const finite = fromIterable(
+    () => ["a", "b"],
+    path => ({
+      path,
+      flags: ["itemCreated"],
+    }),
+  );
+
+  const source = mergeSources(
+    finite,
+    persistent.source,
+  );
+
+  const stop = source(value => results.push(value));
+
+  persistent.emit({
+    path: "c",
+    flags: ["itemRenamed"],
+  });
+
+  assert.deepEqual(results, [
+    { path: "a", flags: ["itemCreated"] },
+    { path: "b", flags: ["itemCreated"] },
+    { path: "c", flags: ["itemRenamed"] },
+  ]);
+
+  assert.equal(typeof stop, "function");
+
+  stop();
+
+  assert.equal(persistent.cleanups(), 1);
+});
+
 test("merged source subscribes to every source", () => {
   const first = makeSource();
   const second = makeSource();
@@ -542,5 +579,82 @@ test("subscription failure preserves the original error", () => {
   assert.throws(
     () => merged(() => {}),
     (error) => error === original,
+  );
+});
+
+test("fromIterable transforms each emitted value", () => {
+  const results = [];
+
+  const source = fromIterable(
+    () => [1, 2, 3],
+    value => value * 2,
+  );
+
+  source(value => results.push(value));
+
+  assert.deepEqual(results, [2, 4, 6]);
+});
+
+test("fromIterable supports transformations that change the event type", () => {
+  const results = [];
+
+  const source = fromIterable(
+    () => ["a", "b"],
+    path => ({
+      path,
+      flags: ["itemCreated"],
+    }),
+  );
+
+  source(value => results.push(value));
+
+  assert.deepEqual(results, [
+    { path: "a", flags: ["itemCreated"] },
+    { path: "b", flags: ["itemCreated"] },
+  ]);
+});
+
+test("fromIterable does not transform values until started", () => {
+  let transformations = 0;
+
+  const source = fromIterable(
+    () => [1, 2, 3],
+    value => {
+      transformations++;
+      return value;
+    },
+  );
+
+  assert.equal(transformations, 0);
+
+  source(() => {});
+
+  assert.equal(transformations, 3);
+
+  source(() => {});
+
+  assert.equal(transformations, 6);
+});
+
+test("fromIterable remains finite when a transform is supplied", () => {
+  const source = fromIterable(
+    () => [1, 2, 3],
+    value => value * 2,
+  );
+
+  assert.equal(source(() => {}), undefined);
+});
+
+test("fromIterable propagates transformation errors", () => {
+  const source = fromIterable(
+    () => [1, 2, 3],
+    () => {
+      throw new Error("Transform failed");
+    },
+  );
+
+  assert.throws(
+    () => source(() => {}),
+    /Transform failed/,
   );
 });

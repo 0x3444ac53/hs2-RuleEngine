@@ -25,13 +25,22 @@ export function fromSubscription<Args extends unknown[], T>(
     };
   };
 }
-
 export function fromIterable<T>(
   factory: () => Iterable<T>,
-): EventSource<T> {
+): EventSource<T>;
+
+export function fromIterable<T, E>(
+  factory: () => Iterable<T>,
+  transform: (value: T) => E,
+): EventSource<E>;
+
+  export function fromIterable<T, E = T>(
+  factory: () => Iterable<T>,
+  transform?: (value: T) => E,
+): EventSource<T | E> {
   return (emit) => {
     for (const item of factory()) {
-      emit(item);
+      emit(transform ? transform(item) : item);
     }
     return undefined;
   };
