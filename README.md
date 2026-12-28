@@ -1,10 +1,8 @@
 # RuleEngine
 
-A declarative, composable, event-driven automation engine for Hammerspoon 2, written in TypeScript.
+A lightweight, declarative, event-driven automation engine written in TypeScript, also available as a Hammerspoon 2 Spoon.
 
 RuleEngine separates the description of an automation from its execution. Rather than manually coordinating event subscriptions, filtering, rule evaluation, and lifecycle management, you describe what should happen and let the engine manage how it happens.
-
-Although packaged as a Hammerspoon Spoon, RuleEngine has no runtime dependencies on Hammerspoon itself.
 
 ## Features
 
@@ -20,6 +18,61 @@ Although packaged as a Hammerspoon Spoon, RuleEngine has no runtime dependencies
 
 ## Installation
 
+### JavaScript / TypeScript
+
+RuleEngine is a standalone library with no runtime dependencies. Hammerspoon is not required.
+
+Install directly from GitHub using npm:
+
+```sh
+npm install github:0x3444ac53/hs2-RuleEngine
+```
+
+To install a specific release, append its version tag:
+
+```sh
+npm install github:0x3444ac53/hs2-RuleEngine#v1.0.1
+```
+
+#### JavaScript (CommonJS)
+
+```javascript
+const {
+  createEngine,
+  mergeSources,
+  all,
+  any,
+  not,
+} = require("ruleengine");
+```
+
+#### JavaScript (ES Modules) / TypeScript
+
+```typescript
+import {
+  createEngine,
+  mergeSources,
+  all,
+  any,
+  not,
+} from "ruleengine";
+```
+
+RuleEngine includes TypeScript declarations out of the box. No additional type packages are required.
+
+```typescript
+import type {
+  Engine,
+  Automation,
+  RunningAutomation,
+  EventSource,
+  Predicate,
+  Action,
+  Rule,
+} from "ruleengine";
+```
+
+### Hammerspoon 2
 Load RuleEngine using Hammerspoon's Spoon manager:
 
 ```typescript
@@ -37,12 +90,14 @@ hs.spoons.use("RuleEngine", {
 
 An automation consists of a name, an event source, an optional filter, and an ordered collection of rules.
 
+The examples below use standard TypeScript imports. In Hammerspoon, obtain runtime functions from `hs.spoons.RuleEngine` after loading the Spoon instead.
+
 ```typescript
-const { createEngine } = hs.spoons.RuleEngine;
+import { createEngine } from "ruleengine";
 
 const engine = createEngine();
 
-engine.register({
+engine.register<number, void>({
   name: "example",
 
   source: (emit) => {
@@ -91,7 +146,7 @@ type Predicate<T> = (value: T) => boolean;
 Predicates can be composed using the provided combinators:
 
 ```typescript
-const { all, any, not } = hs.spoons.RuleEngine;
+import { all, any, not } from "ruleengine";
 
 const positive = (value: number) => value > 0;
 const even = (value: number) => value % 2 === 0;
@@ -157,6 +212,8 @@ An event source may emit values immediately, continuously, or in response to ext
 For example, a one-time source:
 
 ```typescript
+import type { EventSource } from "ruleengine";
+
 function fromArray<T>(values: readonly T[]): EventSource<T> {
   return (emit) => {
     values.forEach(emit);
@@ -174,7 +231,7 @@ Event sources should remain inactive until subscribed to.
 Multiple event sources can be combined into a single source using `mergeSources`.
 
 ```typescript
-const { mergeSources } = hs.spoons.RuleEngine;
+import { mergeSources } from "ruleengine";
 
 const source = mergeSources(
   fromArray([1, 2]),
@@ -223,7 +280,7 @@ If no rule matches, no action is executed.
 The engine manages registered automations and their active subscriptions.
 
 ```typescript
-const { createEngine } = hs.spoons.RuleEngine;
+import { createEngine } from "ruleengine";
 
 const engine = createEngine();
 
@@ -278,7 +335,7 @@ An engine is not required to evaluate or run an individual automation.
 Use `process` to evaluate an automation against a single value without subscribing to its event source.
 
 ```typescript
-const { process } = hs.spoons.RuleEngine;
+import { process } from "ruleengine";
 
 const result = await process(automation, value);
 ```
@@ -290,7 +347,7 @@ The returned Promise resolves to the result of the matching action, or `undefine
 Use `start` to subscribe to an automation directly.
 
 ```typescript
-const { start } = hs.spoons.RuleEngine;
+import { start } from "ruleengine";
 
 const running = start(automation);
 
@@ -399,7 +456,7 @@ RuleEngine intentionally provides a small set of execution semantics:
 - Stopping an automation invokes its source cleanup function.
 - Stopping an automation does not cancel actions already in progress.
 
-RuleEngine does not currently provide event queues, deduplication, retries, or configurable execution policies.
+RuleEngine does not currently provide event queues, deduplication, retries, or configurable execution policies. The host runtime and event sources are responsible for keeping the application alive. If a source cleanup throws, subsequent cleanups may not run.
 
 ## Development
 
@@ -411,7 +468,7 @@ cd hs2-RuleEngine
 npm install
 ```
 
-Build the Spoon:
+Build both distributions:
 
 ```sh
 npm run build
@@ -429,7 +486,19 @@ Type-check without generating output:
 npm run check
 ```
 
-The compiled Spoon and TypeScript declarations are generated in `RuleEngine.spoon2/`.
+The build produces two distributions from the same source tree:
+
+- `dist/`: standalone JavaScript and TypeScript declarations for npm installations.
+- `RuleEngine.spoon2/`: compiled Spoon, Hammerspoon-specific declarations, and Spoon metadata.
+
+To build either distribution independently:
+
+```sh
+npm run build:core
+npm run build:spoon
+```
+
+The npm `prepare` script builds the standalone distribution when installing directly from GitHub.
 
 ### Project Structure
 
@@ -447,6 +516,11 @@ tests/
 ├── engine.test.cjs
 ├── predicates.test.cjs
 └── sources.test.cjs
+
+dist/                 # Standalone build
+RuleEngine.spoon2/    # Hammerspoon build
+scripts/
+└── register-types.cjs
 ```
 
 ## Design Philosophy
