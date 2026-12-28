@@ -73,7 +73,7 @@ Run this example after the Spoon has loaded. The filter operates on the original
 
 ## Further Examples
 
-My [Hammerspoon configuration](https://github.com/0x3444ac53/hammerspoon2-config) demonstrates more complex automations, including:
+My [Hammerspoon configuration](https://github.com/0x3444ac53/hammerspoon2-config/blob/main/src/rules.ts#L91) demonstrates more complex automations, including:
 
 - Organising downloaded files by extension.
 - Combining a finite directory scan with a persistent filesystem watcher.
