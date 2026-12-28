@@ -1,279 +1,414 @@
+# RuleEngine
 
-# RuleEngine.spoon2
+A declarative, composable, event-driven automation engine for Hammerspoon 2, written in TypeScript.
 
-A generic, composable, predicate-based rule engine for Hammerspoon 2.
+RuleEngine separates the description of an automation from its execution. Rather than manually coordinating event subscriptions, filtering, rule evaluation, and lifecycle management, you describe what should happen and let the engine manage how it happens.
 
-RuleEngine provides a small set of primitives for expressing rule-based behaviour declaratively. It separates determining what should happen from how and when it happens, using composable predicates and deferred effects.
+Although packaged as a Hammerspoon Spoon, RuleEngine has no runtime dependencies on Hammerspoon itself.
 
-RuleEngine is domain-agnostic and has no runtime dependencies.
+## Features
+
+- Declarative automation definitions
+- Composable event sources
+- Composable predicates
+- First-match rule evaluation
+- Synchronous and asynchronous actions
+- Automation lifecycle management
+- Independent engine instances
+- TypeScript support
+- No external runtime dependencies
 
 ## Installation
 
-```javascript
+Load RuleEngine using Hammerspoon's Spoon manager:
+
+```typescript
 hs.spoons.use("RuleEngine", {
-    source: "0x3444ac53/hs2-RuleEngine",
-    fn: (RuleEngine) => {
-        // Configure your rules here.
-    },
+  source: "0x3444ac53/hs2-RuleEngine",
+  fn: () => {
+    const { createEngine } = hs.spoons.RuleEngine;
+
+    const engine = createEngine();
+  },
 });
 ```
 
-If RuleEngine is already installed, it can be loaded synchronously:
+## Quick Start
 
-```javascript
-const RuleEngine = hs.spoons.load("RuleEngine");
-```
+An automation consists of a name, an event source, an optional filter, and an ordered collection of rules.
 
-## Rule Evaluation
+```typescript
+const { createEngine } = hs.spoons.RuleEngine;
 
-A rule consists of a predicate and an action. The predicate determines whether the rule applies to a value, and the action determines what to do with that value.
+const engine = createEngine();
 
-```javascript
-const { evaluate } = RuleEngine;
+engine.register({
+  name: "example",
 
-const rules = [
+  source: (emit) => {
+    [1, 2, 3, 4, 5, 6].forEach(emit);
+    return () => {};
+  },
+
+  filter: (value) => value > 2,
+
+  rules: [
     {
-        predicate: n => n < 0,
-        action: n => "negative"
+      predicate: (value) => value % 2 === 0,
+      action: (value) => console.log(`${value} is even`),
     },
     {
-        predicate: n => n === 0,
-        action: n => "zero"
+      predicate: () => true,
+      action: (value) => console.log(`${value} is odd`),
     },
-    {
-        predicate: n => n > 0,
-        action: n => "positive"
-    }
-];
+  ],
+});
 
-evaluate(4, rules); // "positive"
+engine.startAll();
 ```
 
-Rules are evaluated in order. Only the first matching rule's action is invoked. If no rule matches, `evaluate` returns `undefined`.
+Output:
 
-## Predicate Composition
+```text
+3 is odd
+4 is even
+5 is odd
+6 is even
+```
 
-Predicates can be combined to express more complex conditions without introducing additional control flow.
+Each emitted value is passed through the automation's filter. If accepted, its rules are evaluated in order, and the action associated with the first matching predicate is executed.
 
-```javascript
-const { all, any, not } = RuleEngine;
+## Core Concepts
 
-const positive = n => n > 0;
-const even = n => n % 2 === 0;
+### Predicates
+
+A predicate determines whether a value satisfies a condition.
+
+```typescript
+type Predicate<T> = (value: T) => boolean;
+```
+
+Predicates can be composed using the provided combinators:
+
+```typescript
+const { all, any, not } = hs.spoons.RuleEngine;
+
+const positive = (value: number) => value > 0;
+const even = (value: number) => value % 2 === 0;
 
 const positiveEven = all(positive, even);
 const positiveOrEven = any(positive, even);
 const odd = not(even);
-
-positiveEven(4);    // true
-positiveEven(-4);   // false
-positiveOrEven(-4); // true
-odd(3);             // true
 ```
 
-Predicates are ordinary functions and can be composed recursively.
+| Combinator | Behaviour |
+|---|---|
+| `all(...predicates)` | Accepts values satisfying every predicate |
+| `any(...predicates)` | Accepts values satisfying at least one predicate |
+| `not(predicate)` | Negates a predicate |
 
-## Effects
+Both `all` and `any` support short-circuit evaluation.
 
-An effect is a deferred computation represented by a function that takes no arguments and returns a result.
+### Actions
 
-```javascript
-const effect = () => console.log("Hello");
-
-effect(); // "Hello"
-```
-
-An effectful action is a function that accepts a value and returns an effect.
-
-```javascript
-const double = n => () => n * 2;
-
-const effect = double(4);
-
-effect(); // 8
-```
-
-Constructing an effect does not execute its computation. This allows rule selection and effect execution to remain separate.
-
-```javascript
-const rules = [
-    {
-        predicate: n => n > 0,
-        action: n => () => console.log(n)
-    }
-];
-
-const effect = evaluate(4, rules);
-
-// Nothing has been logged yet.
-
-effect?.(); // 4
-```
-
-Actions should defer side effects until their returned effect is invoked.
-
-## Effect Composition
-
-RuleEngine provides three functions for composing effects and effectful actions: `flatMap`, `then`, and `sequence`.
-
-All composed effects are asynchronous by default. Individual effects may be synchronous or asynchronous, and both can be freely combined.
-
-### flatMap
-
-Composes an effect with an effectful action that consumes its result.
-
-```javascript
-const { flatMap } = RuleEngine;
-
-const effect = flatMap(
-    () => 4,
-    n => () => n * 2
-);
-
-effect().then(console.log); // 8
-```
-
-### then
-
-Composes two effectful actions. The result of the first action becomes the input of the second.
-
-The actions may have different input and output types.
-
-```javascript
-const { then } = RuleEngine;
-
-const stringify = n => () => n.toString();
-const length = s => () => s.length;
-
-const action = then(stringify, length);
-
-action(1234)().then(console.log); // 4
-```
-
-### sequence
-
-Composes any number of effectful actions that share the same input and output type.
-
-```javascript
-const { sequence } = RuleEngine;
-
-const double = n => () => n * 2;
-const increment = n => async () => n + 1;
-
-const action = sequence(
-    double,
-    increment,
-    double
-);
-
-action(4)().then(console.log); // 18
-```
-
-Each effect is executed sequentially, and its result is passed to the next action.
-
-An empty sequence produces an identity computation.
-
-If an effect throws an exception or rejects its Promise, subsequent effects are not executed.
-
-## Putting It Together
-
-Predicates, rules, and effects can be combined to express complete workflows declaratively.
-
-```javascript
-const { evaluate, all, sequence } = RuleEngine;
-
-const positive = n => n > 0;
-const even = n => n % 2 === 0;
-
-const double = n => () => n * 2;
-const increment = n => async () => n + 1;
-
-const log = value => () => {
-    console.log(value);
-    return value;
-};
-
-const rules = [
-    {
-        predicate: all(positive, even),
-        action: sequence(
-            double,
-            increment,
-            log
-        )
-    }
-];
-
-const effect = evaluate(4, rules);
-
-effect?.(); // Logs 9
-```
-
-The predicates determine whether the workflow applies, while the composed action describes the workflow itself.
-
-## API Reference
-
-### Rule Evaluation
-
-| Function | Description |
-| --- | --- |
-| `evaluate(value, rules)` | Invokes the action of the first matching rule, or returns `undefined`. |
-
-### Predicate Composition
-
-| Function | Description |
-| --- | --- |
-| `all(...predicates)` | Produces a predicate that succeeds when every predicate succeeds. |
-| `any(...predicates)` | Produces a predicate that succeeds when at least one predicate succeeds. |
-| `not(predicate)` | Produces a predicate that negates another predicate. |
-
-### Effect Composition
-
-| Function | Description |
-| --- | --- |
-| `flatMap(effect, next)` | Composes an effect with an effectful action. |
-| `then(first, second)` | Sequentially composes two effectful actions. |
-| `sequence(...actions)` | Sequentially composes homogeneous effectful actions. |
-
-All effect composition functions produce deferred computations that return Promises when executed.
-
-## TypeScript
-
-RuleEngine is implemented in TypeScript and ships with type declarations.
-
-Its core types are:
+An action performs an operation on a value and may return its result synchronously or asynchronously.
 
 ```typescript
-type Predicate<T> = (value: T) => boolean;
-
-type Action<T, A> = (value: T) => A;
-
-type Rule<T, A> = {
-    predicate: Predicate<T>;
-    action: Action<T, A>;
-};
-
-type Effect<T> = () => T | Promise<T>;
-
-type AsyncEffect<T> = () => Promise<T>;
-
-type EffectfulAction<T, A> =
-    Action<T, Effect<A>>;
-
-type AsyncEffectfulAction<T, A> =
-    Action<T, AsyncEffect<A>>;
+type Action<T, A> = (value: T) => A | Promise<A>;
 ```
 
-RuleEngine's composition functions preserve generic type information throughout a computation.
+For example:
+
+```typescript
+const double = (value: number) => value * 2;
+
+const log = (value: string) => console.log(value);
+```
+
+Actions are invoked only when their associated rules match.
+
+### Rules
+
+A rule associates a predicate with an action.
+
+```typescript
+type Rule<T, A> = {
+  predicate: Predicate<T>;
+  action: Action<T, A>;
+};
+```
+
+Rules are evaluated in declaration order. Only the first matching rule is executed.
+
+A predicate that always returns `true` can be used as a fallback rule.
+
+### Event Sources
+
+An event source describes how values are produced and how the associated subscription is cleaned up.
+
+```typescript
+type EventSource<T> = (
+  emit: (value: T) => void
+) => () => void;
+```
+
+An event source may emit values immediately, continuously, or in response to external events.
+
+For example, a one-time source:
+
+```typescript
+function fromArray<T>(values: readonly T[]): EventSource<T> {
+  return (emit) => {
+    values.forEach(emit);
+    return () => {};
+  };
+}
+```
+
+Persistent event sources return a cleanup function that unsubscribes from the underlying resource.
+
+Event sources should remain inactive until subscribed to.
+
+### Source Composition
+
+Multiple event sources can be combined into a single source using `mergeSources`.
+
+```typescript
+const { mergeSources } = hs.spoons.RuleEngine;
+
+const source = mergeSources(
+  fromArray([1, 2]),
+  fromArray([3, 4]),
+);
+```
+
+All underlying sources emit into the same automation. Stopping the merged source invokes the cleanup functions of its constituent sources.
+
+Merged sources are themselves event sources and can be composed recursively.
+
+### Automations
+
+An automation combines an event source, an optional filter, and a collection of rules.
+
+```typescript
+type Automation<T, A> = {
+  name: string;
+  source: EventSource<T>;
+  filter?: Predicate<T>;
+  rules: readonly Rule<T, A>[];
+};
+```
+
+Conceptually, values flow through an automation as follows:
+
+```text
+Event Source
+     |
+     v
+   Filter
+     |
+     v
+Rule Evaluation
+     |
+     v
+   Action
+```
+
+If no filter is supplied, every emitted value is accepted.
+
+If no rule matches, no action is executed.
+
+## Engine Lifecycle
+
+The engine manages registered automations and their active subscriptions.
+
+```typescript
+const { createEngine } = hs.spoons.RuleEngine;
+
+const engine = createEngine();
+
+engine.register(automation);
+
+engine.start("example");
+engine.stop("example");
+
+engine.startAll();
+engine.stopAll();
+
+engine.unregister("example");
+```
+
+| Method | Description |
+|---|---|
+| `register(automation)` | Registers an automation without starting it |
+| `unregister(name)` | Stops and removes an automation |
+| `start(name)` | Starts a registered automation |
+| `stop(name)` | Stops a running automation |
+| `startAll()` | Starts all registered automations |
+| `stopAll()` | Stops all running automations |
+| `list()` | Returns registered automations and their running state |
+
+Automation names must be unique within an engine.
+
+Starting an already running automation or stopping an inactive automation is a no-op. Starting an unknown automation throws an error.
+
+Each engine maintains an independent registry and can manage automations with different input and output types.
+
+### Inspection
+
+```typescript
+engine.list();
+```
+
+```typescript
+[
+  { name: "downloads", running: true },
+  { name: "books", running: false },
+]
+```
+
+Inspection returns a snapshot of the engine's lifecycle state without exposing its internal registry.
+
+## Standalone Automations
+
+An engine is not required to evaluate or run an individual automation.
+
+### Manual Evaluation
+
+Use `process` to evaluate an automation against a single value without subscribing to its event source.
+
+```typescript
+const { process } = hs.spoons.RuleEngine;
+
+const result = await process(automation, value);
+```
+
+The returned Promise resolves to the result of the matching action, or `undefined` if the value is rejected or no rule matches.
+
+### Standalone Subscription
+
+Use `start` to subscribe to an automation directly.
+
+```typescript
+const { start } = hs.spoons.RuleEngine;
+
+const running = start(automation);
+
+// Later:
+running.stop();
+```
+
+This is useful when a full automation registry is unnecessary.
+
+## Hammerspoon Integration
+
+Hammerspoon-specific event sources, predicates, and actions can be defined independently of RuleEngine.
+
+For example, a filesystem event source:
+
+```typescript
+function watchDirectory(
+  directory: string,
+): EventSource<string> {
+  return (emit) => {
+    const root = hs.fs.pathToAbsolute(directory);
+
+    if (root === null)
+      throw new Error(`Cannot resolve ${directory}`);
+
+    const watcher = hs.fs
+      .createPathWatcher(root)
+      .setCallback((paths, flags) => {
+        paths.forEach((path, i) => {
+          if (
+            ["itemCreated", "itemRenamed"].some(
+              (flag) => flags[i].includes(flag),
+            ) &&
+            !flags[i].includes("ownEvent")
+          ) {
+            emit(path);
+          }
+        });
+      })
+      .start();
+
+    return () => watcher.stop();
+  };
+}
+```
+
+Using application-defined filesystem helpers, a Downloads organiser can then be expressed declaratively:
+
+```typescript
+engine.register({
+  name: "downloads",
+
+  source: mergeSources(
+    scanDirectory("~/Downloads"),
+    watchDirectory("~/Downloads"),
+  ),
+
+  filter: eligible("~/Downloads"),
+
+  rules: [
+    {
+      predicate: hasExtension("png", "jpg", "webp"),
+      action: move("~/Downloads/Images"),
+    },
+    {
+      predicate: hasExtension("pdf", "docx", "txt"),
+      action: move("~/Downloads/Documents"),
+    },
+    {
+      predicate: hasExtension("zip", "tar", "gz"),
+      action: move("~/Downloads/Archives"),
+    },
+  ],
+});
+
+engine.start("downloads");
+```
+
+RuleEngine does not need to understand files, directories, filesystem watchers, or Hammerspoon APIs. It only manages the automation's lifecycle and evaluates the supplied rules.
+
+The filesystem helpers in this example are application-defined and are not part of RuleEngine's public API.
+
+### Real-world Example
+
+RuleEngine is used in my personal Hammerspoon configuration to manage several everyday automations, including:
+
+- Automatically organising downloaded files by extension.
+- Processing existing files on startup alongside continuous filesystem monitoring.
+- Extracting WeeChat book search results and presenting them in an interactive chooser.
+- Automatically moving downloaded EPUBs into Proton Drive.
+
+My [Hammerspoon configuration](https://github.com/0x3444ac53/hammerspoon2-config) provides a more complete example of defining custom event sources, composing predicates, and managing synchronous and asynchronous automations within a single engine.
+
+## Execution Semantics
+
+RuleEngine intentionally provides a small set of execution semantics:
+
+- Event sources are subscribed to when an automation starts.
+- Filters are evaluated before rules.
+- Rules are evaluated in declaration order.
+- Only the first matching action is executed.
+- Actions may be synchronous or asynchronous.
+- Separate events are processed independently.
+- Errors during subscribed event processing are logged to the console.
+- Errors during manual processing propagate to the caller.
+- Stopping an automation invokes its source cleanup function.
+- Stopping an automation does not cancel actions already in progress.
+
+RuleEngine does not currently provide event queues, deduplication, retries, or configurable execution policies.
 
 ## Development
 
-Clone the repository:
+Clone the repository and install its development dependencies:
 
 ```sh
 git clone https://github.com/0x3444ac53/hs2-RuleEngine.git
 cd hs2-RuleEngine
-npm ci
+npm install
 ```
 
 Build the Spoon:
@@ -288,10 +423,40 @@ Run the test suite:
 npm test
 ```
 
-The compiled Spoon is generated in `RuleEngine.spoon2/`.
+Type-check without generating output:
 
-RuleEngine has no dependency on the Hammerspoon runtime, allowing its core functionality to be developed and tested independently using Node.js.
+```sh
+npm run check
+```
+
+The compiled Spoon and TypeScript declarations are generated in `RuleEngine.spoon2/`.
+
+### Project Structure
+
+```text
+src/
+├── automation.ts
+├── engine.ts
+├── init.ts
+├── predicates.ts
+├── sources.ts
+└── types.ts
+
+tests/
+├── automation.test.cjs
+├── engine.test.cjs
+├── predicates.test.cjs
+└── sources.test.cjs
+```
+
+## Design Philosophy
+
+RuleEngine is built around a small collection of composable primitives.
+
+Event sources describe where values come from. Predicates describe which values are relevant. Actions describe what should happen. Automations bring these components together, and the engine manages their execution.
+
+The objective is to keep automation definitions declarative while leaving domain-specific behaviour in ordinary TypeScript functions.
 
 ## License
 
-[MIT](LICENSE.md)
+MIT

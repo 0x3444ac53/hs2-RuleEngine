@@ -1,17 +1,15 @@
-import { evaluate, all, any, not } from "./rules";
+export { createEngine } from "./engine";
+export { process, start } from "./automation";
 
-import {
-    flatMap,
-    then,
-    sequence,
-} from "./effects";
+export type { Engine } from "./engine";
 
-export = {
-    evaluate,
-    all,
-    any,
-    not,
-    flatMap,
-    then,
-    sequence,
-};
+export type {
+  Predicate,
+  Action,
+  Rule,
+  EventSource,
+  Automation,
+  RunningAutomation,
+} from "./types";
+export { any, all, not } from "./predicates";
+export {mergeSources } from "./sources"

@@ -1,12 +1,14 @@
 "use strict";
-const rules_1 = require("./rules");
-const effects_1 = require("./effects");
-module.exports = {
-    evaluate: rules_1.evaluate,
-    all: rules_1.all,
-    any: rules_1.any,
-    not: rules_1.not,
-    flatMap: effects_1.flatMap,
-    then: effects_1.then,
-    sequence: effects_1.sequence,
-};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.mergeSources = exports.not = exports.all = exports.any = exports.start = exports.process = exports.createEngine = void 0;
+var engine_1 = require("./engine");
+Object.defineProperty(exports, "createEngine", { enumerable: true, get: function () { return engine_1.createEngine; } });
+var automation_1 = require("./automation");
+Object.defineProperty(exports, "process", { enumerable: true, get: function () { return automation_1.process; } });
+Object.defineProperty(exports, "start", { enumerable: true, get: function () { return automation_1.start; } });
+var predicates_1 = require("./predicates");
+Object.defineProperty(exports, "any", { enumerable: true, get: function () { return predicates_1.any; } });
+Object.defineProperty(exports, "all", { enumerable: true, get: function () { return predicates_1.all; } });
+Object.defineProperty(exports, "not", { enumerable: true, get: function () { return predicates_1.not; } });
+var sources_1 = require("./sources");
+Object.defineProperty(exports, "mergeSources", { enumerable: true, get: function () { return sources_1.mergeSources; } });

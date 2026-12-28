@@ -1,19 +1,13 @@
-import { evaluate, all, any, not } from "./rules";
-import { flatMap, then, sequence } from "./effects";
-declare const _default: {
-    evaluate: typeof evaluate;
-    all: typeof all;
-    any: typeof any;
-    not: typeof not;
-    flatMap: typeof flatMap;
-    then: typeof then;
-    sequence: typeof sequence;
-};
-export = _default;
+export { createEngine } from "./engine";
+export { process, start } from "./automation";
+export type { Engine } from "./engine";
+export type { Predicate, Action, Rule, EventSource, Automation, RunningAutomation, } from "./types";
+export { any, all, not } from "./predicates";
+export { mergeSources } from "./sources";
 
 declare global {
     interface HSSpoons {
-        RuleEngine: HSSpoonOf<typeof RuleEngine>;
+        RuleEngine: HSSpoonOf<typeof import("./init")>;
     }
 
     namespace hs.spoons {
