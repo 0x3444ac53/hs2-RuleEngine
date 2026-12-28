@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.not = exports.all = exports.any = exports.start = exports.process = exports.createEngine = void 0;
+exports.mergeSources = exports.not = exports.all = exports.any = exports.start = exports.process = exports.createEngine = void 0;
 var engine_1 = require("./engine");
 Object.defineProperty(exports, "createEngine", { enumerable: true, get: function () { return engine_1.createEngine; } });
 var automation_1 = require("./automation");
@@ -10,3 +10,5 @@ var predicates_1 = require("./predicates");
 Object.defineProperty(exports, "any", { enumerable: true, get: function () { return predicates_1.any; } });
 Object.defineProperty(exports, "all", { enumerable: true, get: function () { return predicates_1.all; } });
 Object.defineProperty(exports, "not", { enumerable: true, get: function () { return predicates_1.not; } });
+var sources_1 = require("./sources");
+Object.defineProperty(exports, "mergeSources", { enumerable: true, get: function () { return sources_1.mergeSources; } });

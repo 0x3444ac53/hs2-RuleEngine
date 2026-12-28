@@ -12,3 +12,4 @@ export type {
   RunningAutomation,
 } from "./types";
 export { any, all, not } from "./predicates";
+export {mergeSources } from "./sources"
