@@ -1,6 +1,11 @@
+
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+
 const { createEngine } = require("../dist/engine.js");
+const { fromIterable } = require("../dist/sources.js");
+
+// Fixtures
 
 function makeAutomation(name, overrides = {}) {
   let subscriptions = 0;
@@ -18,6 +23,7 @@ function makeAutomation(name, overrides = {}) {
         emit = undefined;
       };
     },
+    filter: () => true,
     rules: [],
     ...overrides,
   };
@@ -27,6 +33,26 @@ function makeAutomation(name, overrides = {}) {
     emit: (value) => emit?.(value),
     subscriptions: () => subscriptions,
     cleanups: () => cleanups,
+  };
+}
+
+function makeFiniteAutomation(name, values, overrides = {}) {
+  let starts = 0;
+
+  const automation = {
+    name,
+    source: fromIterable(() => {
+      starts++;
+      return values;
+    }),
+    filter: () => true,
+    rules: [],
+    ...overrides,
+  };
+
+  return {
+    automation,
+    starts: () => starts,
   };
 }
 
@@ -44,6 +70,18 @@ test("register does not subscribe to the event source", () => {
   ]);
 });
 
+test("register does not consume finite sources", () => {
+  const engine = createEngine();
+  const fixture = makeFiniteAutomation("example", [1, 2, 3]);
+
+  engine.register(fixture.automation);
+
+  assert.equal(fixture.starts(), 0);
+  assert.deepEqual(engine.list(), [
+    { name: "example", running: false },
+  ]);
+});
+
 test("register rejects duplicate names", () => {
   const engine = createEngine();
 
@@ -54,7 +92,7 @@ test("register rejects duplicate names", () => {
   });
 });
 
-// Starting
+// Starting persistent automations
 
 test("start subscribes to the event source", () => {
   const engine = createEngine();
@@ -85,6 +123,65 @@ test("start does not create duplicate subscriptions", () => {
   engine.start("example");
 
   assert.equal(fixture.subscriptions(), 1);
+});
+
+// Starting finite automations
+
+test("start consumes a finite source", () => {
+  const engine = createEngine();
+  const results = [];
+
+  const fixture = makeFiniteAutomation("example", [1, 2, 3], {
+    rules: [
+      {
+        predicate: () => true,
+        action: value => results.push(value),
+      },
+    ],
+  });
+
+  engine.register(fixture.automation);
+  engine.start("example");
+
+  assert.equal(fixture.starts(), 1);
+  assert.deepEqual(results, [1, 2, 3]);
+});
+
+test("exhausted finite automations remain registered but inactive", () => {
+  const engine = createEngine();
+  const fixture = makeFiniteAutomation("example", [1, 2, 3]);
+
+  engine.register(fixture.automation);
+  engine.start("example");
+
+  assert.deepEqual(engine.list(), [
+    { name: "example", running: false },
+  ]);
+});
+
+test("finite automations can be started repeatedly without stopping", () => {
+  const engine = createEngine();
+  const results = [];
+
+  const fixture = makeFiniteAutomation("example", [1, 2], {
+    rules: [
+      {
+        predicate: () => true,
+        action: value => results.push(value),
+      },
+    ],
+  });
+
+  engine.register(fixture.automation);
+
+  engine.start("example");
+  engine.start("example");
+
+  assert.equal(fixture.starts(), 2);
+  assert.deepEqual(results, [1, 2, 1, 2]);
+  assert.deepEqual(engine.list(), [
+    { name: "example", running: false },
+  ]);
 });
 
 // Stopping
@@ -122,6 +219,21 @@ test("stop ignores unknown automations", () => {
   assert.doesNotThrow(() => engine.stop("unknown"));
 });
 
+test("stop is a no-op for exhausted finite automations", () => {
+  const engine = createEngine();
+  const fixture = makeFiniteAutomation("example", [1, 2, 3]);
+
+  engine.register(fixture.automation);
+  engine.start("example");
+
+  assert.doesNotThrow(() => engine.stop("example"));
+
+  assert.equal(fixture.starts(), 1);
+  assert.deepEqual(engine.list(), [
+    { name: "example", running: false },
+  ]);
+});
+
 test("a stopped automation can be restarted", () => {
   const engine = createEngine();
   const fixture = makeAutomation("example");
@@ -141,7 +253,7 @@ test("a stopped automation can be restarted", () => {
 
 // Bulk operations
 
-test("startAll starts every registered automation", () => {
+test("startAll starts every registered persistent automation", () => {
   const engine = createEngine();
   const first = makeAutomation("first");
   const second = makeAutomation("second");
@@ -152,7 +264,7 @@ test("startAll starts every registered automation", () => {
 
   assert.equal(first.subscriptions(), 1);
   assert.equal(second.subscriptions(), 1);
-  assert.ok(engine.list().every((item) => item.running));
+  assert.ok(engine.list().every(item => item.running));
 });
 
 test("startAll skips already running automations", () => {
@@ -168,6 +280,40 @@ test("startAll skips already running automations", () => {
 
   assert.equal(first.subscriptions(), 1);
   assert.equal(second.subscriptions(), 1);
+});
+
+test("startAll handles finite and persistent automations", () => {
+  const engine = createEngine();
+  const finite = makeFiniteAutomation("finite", [1, 2]);
+  const persistent = makeAutomation("persistent");
+
+  engine.register(finite.automation);
+  engine.register(persistent.automation);
+
+  engine.startAll();
+
+  assert.equal(finite.starts(), 1);
+  assert.equal(persistent.subscriptions(), 1);
+
+  assert.deepEqual(engine.list(), [
+    { name: "finite", running: false },
+    { name: "persistent", running: true },
+  ]);
+});
+
+test("repeated startAll reruns finite sources but skips active subscriptions", () => {
+  const engine = createEngine();
+  const finite = makeFiniteAutomation("finite", [1, 2]);
+  const persistent = makeAutomation("persistent");
+
+  engine.register(finite.automation);
+  engine.register(persistent.automation);
+
+  engine.startAll();
+  engine.startAll();
+
+  assert.equal(finite.starts(), 2);
+  assert.equal(persistent.subscriptions(), 1);
 });
 
 test("stopAll stops every running automation", () => {
@@ -187,7 +333,27 @@ test("stopAll stops every running automation", () => {
   assert.equal(first.cleanups(), 1);
   assert.equal(second.cleanups(), 1);
   assert.equal(third.cleanups(), 0);
-  assert.ok(engine.list().every((item) => !item.running));
+  assert.ok(engine.list().every(item => !item.running));
+});
+
+test("stopAll handles mixed finite and persistent automations", () => {
+  const engine = createEngine();
+  const finite = makeFiniteAutomation("finite", [1, 2]);
+  const persistent = makeAutomation("persistent");
+
+  engine.register(finite.automation);
+  engine.register(persistent.automation);
+
+  engine.startAll();
+  engine.stopAll();
+
+  assert.equal(finite.starts(), 1);
+  assert.equal(persistent.cleanups(), 1);
+
+  assert.deepEqual(engine.list(), [
+    { name: "finite", running: false },
+    { name: "persistent", running: false },
+  ]);
 });
 
 // Unregistration
@@ -277,8 +443,8 @@ test("engine processes automations with different event types", () => {
   const numbers = makeAutomation("numbers", {
     rules: [
       {
-        predicate: (value) => typeof value === "number",
-        action: (value) => results.push(value * 2),
+        predicate: value => typeof value === "number",
+        action: value => results.push(value * 2),
       },
     ],
   });
@@ -286,8 +452,8 @@ test("engine processes automations with different event types", () => {
   const strings = makeAutomation("strings", {
     rules: [
       {
-        predicate: (value) => typeof value === "string",
-        action: (value) => results.push(value.toUpperCase()),
+        predicate: value => typeof value === "string",
+        action: value => results.push(value.toUpperCase()),
       },
     ],
   });
@@ -310,7 +476,7 @@ test("stopped automations no longer receive source events", () => {
     rules: [
       {
         predicate: () => true,
-        action: (value) => results.push(value),
+        action: value => results.push(value),
       },
     ],
   });
@@ -325,6 +491,53 @@ test("stopped automations no longer receive source events", () => {
   assert.deepEqual(results, [1]);
 });
 
+test("pending asynchronous actions do not affect finite source lifecycle", async () => {
+  const engine = createEngine();
+  const results = [];
+
+  let release;
+  let complete;
+
+  const pending = new Promise(resolve => {
+    release = resolve;
+  });
+
+  const completed = new Promise(resolve => {
+    complete = resolve;
+  });
+
+  const fixture = makeFiniteAutomation("example", [1], {
+    rules: [
+      {
+        predicate: () => true,
+        action: async value => {
+          await pending;
+          results.push(value);
+          complete();
+        },
+      },
+    ],
+  });
+
+  engine.register(fixture.automation);
+  engine.start("example");
+
+  assert.deepEqual(results, []);
+  assert.deepEqual(engine.list(), [
+    { name: "example", running: false },
+  ]);
+
+  engine.stop("example");
+
+  release();
+  await completed;
+
+  assert.deepEqual(results, [1]);
+  assert.deepEqual(engine.list(), [
+    { name: "example", running: false },
+  ]);
+});
+
 // Error handling
 
 test("failed subscription leaves automation inactive", () => {
@@ -335,6 +548,7 @@ test("failed subscription leaves automation inactive", () => {
     source: () => {
       throw new Error("Subscription failed");
     },
+    filter: () => true,
     rules: [],
   });
 
@@ -353,6 +567,7 @@ test("failed cleanup preserves running state", () => {
     source: () => () => {
       throw new Error("Cleanup failed");
     },
+    filter: () => true,
     rules: [],
   });
 
@@ -373,6 +588,7 @@ test("failed cleanup prevents unregistration", () => {
     source: () => () => {
       throw new Error("Cleanup failed");
     },
+    filter: () => true,
     rules: [],
   });
 

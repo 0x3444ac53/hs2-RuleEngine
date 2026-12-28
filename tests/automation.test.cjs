@@ -1,23 +1,21 @@
+
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
-const { process, start } = require(
-  "../dist/automation.js"
-);
+const { process, start } = require("../dist/automation.js");
+const { fromIterable } = require("../dist/sources.js");
 
 // Test helpers
 
 function fromArray(values) {
-  return emit => {
-    values.forEach(emit);
-    return () => {};
-  };
+  return fromIterable(() => values);
 }
 
 function makeAutomation(overrides = {}) {
   return {
     name: "test-automation",
     source: fromArray([]),
+    filter: () => true,
     rules: [],
     ...overrides,
   };
@@ -25,7 +23,7 @@ function makeAutomation(overrides = {}) {
 
 // Input processing
 
-test("process accepts input when no filter is provided", async () => {
+test("process accepts input accepted by the filter", async () => {
   const automation = makeAutomation({
     rules: [
       {
@@ -136,7 +134,7 @@ test("process propagates synchronous action errors", async () => {
 
   await assert.rejects(
     process(automation, 5),
-    /Action failed/
+    /Action failed/,
   );
 });
 
@@ -154,13 +152,94 @@ test("process propagates asynchronous action errors", async () => {
 
   await assert.rejects(
     process(automation, 5),
-    /Async action failed/
+    /Async action failed/,
   );
 });
 
-// Automation lifecycle
+// Transformation
 
-test("start processes values emitted by the source", () => {
+test("process filters the original event before transforming it", async () => {
+  const automation = makeAutomation({
+    filter: event => event.accepted,
+    transform: event => event.value,
+    rules: [
+      {
+        predicate: n => n === 5,
+        action: n => n * 2,
+      },
+    ],
+  });
+
+  assert.equal(
+    await process(automation, {
+      accepted: true,
+      value: 5,
+    }),
+    10,
+  );
+});
+
+test("process does not transform rejected events", async () => {
+  const automation = makeAutomation({
+    filter: () => false,
+    transform: () => {
+      assert.fail("Transform should not be executed");
+    },
+  });
+
+  assert.equal(await process(automation, 5), undefined);
+});
+
+test("process passes transformed values to predicates and actions", async () => {
+  const automation = makeAutomation({
+    transform: event => event.value,
+    rules: [
+      {
+        predicate: n => n === 5,
+        action: n => n * 2,
+      },
+    ],
+  });
+
+  assert.equal(
+    await process(automation, { value: 5 }),
+    10,
+  );
+});
+
+test("process supports asynchronous transformations", async () => {
+  const automation = makeAutomation({
+    transform: async event => event.value,
+    rules: [
+      {
+        predicate: n => n === 5,
+        action: n => n * 2,
+      },
+    ],
+  });
+
+  assert.equal(
+    await process(automation, { value: 5 }),
+    10,
+  );
+});
+
+test("process propagates transformation errors", async () => {
+  const automation = makeAutomation({
+    transform: () => {
+      throw new Error("Transform failed");
+    },
+  });
+
+  await assert.rejects(
+    process(automation, 5),
+    /Transform failed/,
+  );
+});
+
+// Finite automation lifecycle
+
+test("start processes values emitted by a finite source", () => {
   const results = [];
 
   const automation = makeAutomation({
@@ -174,24 +253,86 @@ test("start processes values emitted by the source", () => {
     ],
   });
 
-  const running = start(automation);
+  const stop = start(automation);
 
   assert.deepEqual(results, [2, 4, 6]);
-
-  running.stop();
+  assert.equal(stop, undefined);
 });
 
-test("start preserves the automation definition", () => {
+test("start returns undefined for an empty finite source", () => {
   const automation = makeAutomation();
 
-  const running = start(automation);
+  assert.equal(start(automation), undefined);
+});
 
-  assert.equal(running.name, automation.name);
-  assert.equal(running.source, automation.source);
-  assert.equal(running.rules, automation.rules);
-  assert.equal(typeof running.stop, "function");
+test("finite automations can be started repeatedly", () => {
+  const results = [];
 
-  running.stop();
+  const automation = makeAutomation({
+    source: fromArray([1, 2]),
+    rules: [
+      {
+        predicate: () => true,
+        action: n => results.push(n),
+      },
+    ],
+  });
+
+  assert.equal(start(automation), undefined);
+  assert.equal(start(automation), undefined);
+
+  assert.deepEqual(results, [1, 2, 1, 2]);
+});
+
+test("finite source completion does not wait for asynchronous actions", async () => {
+  let release;
+  let complete;
+
+  const pending = new Promise(resolve => {
+    release = resolve;
+  });
+
+  const completed = new Promise(resolve => {
+    complete = resolve;
+  });
+
+  const results = [];
+
+  const automation = makeAutomation({
+    source: fromArray([1]),
+    rules: [
+      {
+        predicate: () => true,
+        action: async value => {
+          await pending;
+          results.push(value);
+          complete();
+        },
+      },
+    ],
+  });
+
+  const stop = start(automation);
+
+  assert.equal(stop, undefined);
+  assert.deepEqual(results, []);
+
+  release();
+  await completed;
+
+  assert.deepEqual(results, [1]);
+});
+
+// Persistent automation lifecycle
+
+test("start returns the source cleanup function directly", () => {
+  const cleanup = () => {};
+
+  const automation = makeAutomation({
+    source: () => cleanup,
+  });
+
+  assert.equal(start(automation), cleanup);
 });
 
 test("stop invokes the source cleanup function", () => {
@@ -208,12 +349,12 @@ test("stop invokes the source cleanup function", () => {
     },
   });
 
-  const running = start(automation);
+  const stop = start(automation);
 
   assert.equal(subscribed, true);
   assert.equal(unsubscribed, false);
 
-  running.stop();
+  stop();
 
   assert.equal(unsubscribed, true);
 });
@@ -238,7 +379,7 @@ test("start processes events emitted after subscription", () => {
     ],
   });
 
-  const running = start(automation);
+  const stop = start(automation);
 
   assert.deepEqual(results, []);
 
@@ -247,8 +388,49 @@ test("start processes events emitted after subscription", () => {
 
   assert.deepEqual(results, [10, 20]);
 
-  running.stop();
+  stop();
 
   assert.equal(emit, undefined);
 });
 
+// Error handling
+
+test("start propagates source startup errors", () => {
+  const automation = makeAutomation({
+    source: () => {
+      throw new Error("Source failed");
+    },
+  });
+
+  assert.throws(
+    () => start(automation),
+    /Source failed/,
+  );
+});
+
+test("start catches and logs processing errors", async t => {
+  const logger = t.mock.method(console, "error", () => {});
+  const error = new Error("Action failed");
+
+  const automation = makeAutomation({
+    source: fromArray([1]),
+    rules: [
+      {
+        predicate: () => true,
+        action: () => {
+          throw error;
+        },
+      },
+    ],
+  });
+
+  assert.equal(start(automation), undefined);
+
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(logger.mock.callCount(), 1);
+  assert.deepEqual(
+    logger.mock.calls[0].arguments,
+    ["[test-automation]", error],
+  );
+});

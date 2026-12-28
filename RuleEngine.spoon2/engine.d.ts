@@ -1,6 +1,6 @@
 import { Automation } from "./types";
 export declare function createEngine(): {
-    register: <T, A>(automation: Automation<T, A>) => void;
+    register: <T, A, E = T>(automation: Automation<T, A, E>) => void;
     start: (name: string) => void;
     stop: (name: string) => void;
     stopAll: () => void;

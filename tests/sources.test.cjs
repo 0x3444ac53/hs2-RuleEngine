@@ -1,14 +1,16 @@
+
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  fromIterable,
+  fromSubscription,
   mergeSources,
 } = require("../dist/sources.js");
 
+// Fixtures
+
 function fromArray(values) {
-  return (emit) => {
-    values.forEach(emit);
-    return () => {};
-  };
+  return fromIterable(() => values);
 }
 
 function makeSource() {
@@ -37,7 +39,221 @@ function makeSource() {
   };
 }
 
-// Subscription
+function makeSubscription() {
+  let callback;
+  let starts = 0;
+  let stops = 0;
+  let running = false;
+
+  return {
+    setCallback(fn) {
+      callback = fn;
+    },
+
+    start() {
+      starts++;
+      running = true;
+    },
+
+    stop() {
+      stops++;
+      running = false;
+    },
+
+    emit(...args) {
+      if (running) callback?.(...args);
+    },
+
+    starts: () => starts,
+    stops: () => stops,
+  };
+}
+
+// fromIterable
+
+test("fromIterable does not invoke its factory immediately", () => {
+  let calls = 0;
+
+  fromIterable(() => {
+    calls++;
+    return [1, 2, 3];
+  });
+
+  assert.equal(calls, 0);
+});
+
+test("fromIterable emits every value synchronously in order", () => {
+  const results = [];
+  const source = fromArray([1, 2, 3]);
+
+  source((value) => results.push(value));
+
+  assert.deepEqual(results, [1, 2, 3]);
+});
+
+test("fromIterable returns undefined after exhaustion", () => {
+  const source = fromArray([1, 2, 3]);
+
+  const stop = source(() => {});
+
+  assert.equal(stop, undefined);
+});
+
+test("fromIterable supports empty iterables", () => {
+  const results = [];
+
+  const stop = fromArray([])(
+    (value) => results.push(value),
+  );
+
+  assert.deepEqual(results, []);
+  assert.equal(stop, undefined);
+});
+
+test("fromIterable supports generators", () => {
+  const source = fromIterable(function* () {
+    yield 1;
+    yield 2;
+    yield 3;
+  });
+
+  const results = [];
+  const stop = source((value) => results.push(value));
+
+  assert.deepEqual(results, [1, 2, 3]);
+  assert.equal(stop, undefined);
+});
+
+test("fromIterable invokes its factory on every start", () => {
+  let calls = 0;
+
+  const source = fromIterable(() => [++calls]);
+  const results = [];
+
+  source((value) => results.push(value));
+  source((value) => results.push(value));
+
+  assert.equal(calls, 2);
+  assert.deepEqual(results, [1, 2]);
+});
+
+// fromSubscription
+
+test("fromSubscription does not invoke its factory immediately", () => {
+  let calls = 0;
+
+  fromSubscription(
+    () => {
+      calls++;
+      return makeSubscription();
+    },
+    (value) => [value],
+  );
+
+  assert.equal(calls, 0);
+});
+
+test("fromSubscription starts its subscription", () => {
+  const fixture = makeSubscription();
+
+  const source = fromSubscription(
+    () => fixture,
+    (value) => [value],
+  );
+
+  const stop = source(() => {});
+
+  assert.equal(fixture.starts(), 1);
+  assert.equal(typeof stop, "function");
+
+  stop();
+});
+
+test("fromSubscription forwards transformed events", () => {
+  const fixture = makeSubscription();
+  const results = [];
+
+  const source = fromSubscription(
+    () => fixture,
+    (value) => [value * 2],
+  );
+
+  const stop = source((value) => results.push(value));
+
+  fixture.emit(2);
+  fixture.emit(3);
+
+  assert.deepEqual(results, [4, 6]);
+
+  stop();
+});
+
+test("fromSubscription supports multiple events per callback", () => {
+  const fixture = makeSubscription();
+  const results = [];
+
+  const source = fromSubscription(
+    () => fixture,
+    (...values) => values,
+  );
+
+  const stop = source((value) => results.push(value));
+
+  fixture.emit(1, 2, 3);
+  fixture.emit(4, 5);
+
+  assert.deepEqual(results, [1, 2, 3, 4, 5]);
+
+  stop();
+});
+
+test("fromSubscription cleanup stops the subscription", () => {
+  const fixture = makeSubscription();
+  const results = [];
+
+  const source = fromSubscription(
+    () => fixture,
+    (value) => [value],
+  );
+
+  const stop = source((value) => results.push(value));
+
+  fixture.emit(1);
+  stop();
+  fixture.emit(2);
+
+  assert.equal(fixture.stops(), 1);
+  assert.deepEqual(results, [1]);
+});
+
+test("fromSubscription creates a fresh subscription on every start", () => {
+  const subscriptions = [];
+
+  const source = fromSubscription(
+    () => {
+      const fixture = makeSubscription();
+      subscriptions.push(fixture);
+      return fixture;
+    },
+    (value) => [value],
+  );
+
+  const first = source(() => {});
+  const second = source(() => {});
+
+  assert.equal(subscriptions.length, 2);
+
+  first();
+
+  assert.equal(subscriptions[0].stops(), 1);
+  assert.equal(subscriptions[1].stops(), 0);
+
+  second();
+
+  assert.equal(subscriptions[1].stops(), 1);
+});
+
+// mergeSources: Subscription
 
 test("mergeSources does not subscribe immediately", () => {
   const first = makeSource();
@@ -58,11 +274,12 @@ test("merged source subscribes to every source", () => {
 
   assert.equal(first.subscriptions(), 1);
   assert.equal(second.subscriptions(), 1);
+  assert.equal(typeof stop, "function");
 
   stop();
 });
 
-// Emission
+// mergeSources: Emission
 
 test("merged source forwards synchronous emissions", () => {
   const results = [];
@@ -75,8 +292,7 @@ test("merged source forwards synchronous emissions", () => {
   const stop = merged((value) => results.push(value));
 
   assert.deepEqual(results, [1, 2, 3, 4]);
-
-  stop();
+  assert.equal(stop, undefined);
 });
 
 test("merged source forwards emissions from persistent sources", () => {
@@ -94,11 +310,12 @@ test("merged source forwards emissions from persistent sources", () => {
   first.emit(3);
 
   assert.deepEqual(results, [1, 2, 3]);
+  assert.equal(typeof stop, "function");
 
   stop();
 });
 
-test("merged source supports one-time and persistent sources", () => {
+test("merged source supports finite and persistent sources", () => {
   const persistent = makeSource();
   const results = [];
 
@@ -111,18 +328,22 @@ test("merged source supports one-time and persistent sources", () => {
   persistent.emit(4);
 
   assert.deepEqual(results, [1, 2, 3, 4]);
+  assert.equal(typeof stop, "function");
 
   stop();
+
+  assert.equal(persistent.cleanups(), 1);
 });
 
-// Cleanup
+// mergeSources: Cleanup
 
-test("merged cleanup invokes every source cleanup", () => {
+test("merged cleanup invokes every persistent source cleanup", () => {
   const first = makeSource();
   const second = makeSource();
 
   const stop = mergeSources(
     first.source,
+    fromArray([1, 2]),
     second.source,
   )(() => {});
 
@@ -195,9 +416,9 @@ test("merged subscriptions maintain independent cleanup state", () => {
   stopSecond();
 });
 
-// Composition
+// mergeSources: Composition
 
-test("merged sources can be nested", () => {
+test("finite merged sources can be nested", () => {
   const results = [];
 
   const merged = mergeSources(
@@ -211,11 +432,53 @@ test("merged sources can be nested", () => {
   const stop = merged((value) => results.push(value));
 
   assert.deepEqual(results, [1, 2, 3]);
-
-  stop();
+  assert.equal(stop, undefined);
 });
 
-test("mergeSources with no sources emits nothing", () => {
+test("persistent merged sources can be nested", () => {
+  const first = makeSource();
+  const second = makeSource();
+  const results = [];
+
+  const merged = mergeSources(
+    mergeSources(
+      fromArray([1]),
+      first.source,
+    ),
+    second.source,
+  );
+
+  const stop = merged((value) => results.push(value));
+
+  first.emit(2);
+  second.emit(3);
+
+  assert.deepEqual(results, [1, 2, 3]);
+  assert.equal(typeof stop, "function");
+
+  stop();
+
+  assert.equal(first.cleanups(), 1);
+  assert.equal(second.cleanups(), 1);
+});
+
+test("finite merged sources can be started repeatedly", () => {
+  const merged = mergeSources(
+    fromArray([1, 2]),
+    fromArray([3, 4]),
+  );
+
+  const results = [];
+
+  const first = merged((value) => results.push(value));
+  const second = merged((value) => results.push(value));
+
+  assert.deepEqual(results, [1, 2, 3, 4, 1, 2, 3, 4]);
+  assert.equal(first, undefined);
+  assert.equal(second, undefined);
+});
+
+test("mergeSources with no sources emits nothing and returns undefined", () => {
   const results = [];
 
   const stop = mergeSources()(
@@ -223,10 +486,10 @@ test("mergeSources with no sources emits nothing", () => {
   );
 
   assert.deepEqual(results, []);
-  assert.doesNotThrow(stop);
+  assert.equal(stop, undefined);
 });
 
-// Subscription failure
+// mergeSources: Subscription failure
 
 test("failed subscription cleans up previously started sources", () => {
   const first = makeSource();
@@ -238,6 +501,7 @@ test("failed subscription cleans up previously started sources", () => {
 
   const merged = mergeSources(
     first.source,
+    fromArray([1, 2]),
     second.source,
     broken,
   );

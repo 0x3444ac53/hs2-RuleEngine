@@ -2,17 +2,23 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.process = process;
 exports.start = start;
-async function process(automation, value) {
-    const { filter = () => true, rules } = automation;
-    if (!filter(value))
+async function process(automation, event) {
+    if (automation.filter && !automation.filter(event))
         return undefined;
-    return rules.find((rule) => rule.predicate(value))?.action(value);
+    const value = automation.transform
+        ? await automation.transform(event)
+        : event;
+    for (const rule of automation.rules) {
+        if (rule.predicate(value)) {
+            return await rule.action(value);
+        }
+    }
+    return undefined;
 }
 function start(automation) {
-    const stop = automation.source((value) => {
+    return automation.source((value) => {
         process(automation, value).catch((error) => {
             console.error(`[${automation.name}]`, error);
         });
     });
-    return { ...automation, stop };
 }

@@ -5,20 +5,20 @@ type Stop = () => void;
 
 type RegisteredAutomation = {
   name: string;
-  start: () => Stop;
+  start: () => Stop | undefined;
 };
 
-function encapsulate<T, A>(automation: Automation<T, A>): RegisteredAutomation {
+function encapsulate<T, A, E = T>(automation: Automation<T, A, E>): RegisteredAutomation {
   return {
     name: automation.name,
-    start: () => start(automation).stop,
+    start: () => start(automation),
   };
 }
 
 export function createEngine() {
   const registered = new Map<string, RegisteredAutomation>();
   const running = new Map<string, Stop>();
-  function register<T, A>(automation: Automation<T, A>): void {
+  function register<T, A, E=T>(automation: Automation<T, A, E>): void {
     if (registered.has(automation.name))
       throw new Error(`Automation with name ${automation.name} already exists`);
     registered.set(automation.name, encapsulate(automation));
@@ -27,7 +27,8 @@ export function createEngine() {
     const automation = registered.get(name);
     if (!automation) throw new Error(`unknown automation: ${name}`);
     if (running.has(name)) return;
-    running.set(name, automation.start());
+    const stop = automation.start();
+    if (stop) running.set(name, stop);
   }
   function stop(name: string): void {
     const cleanup = running.get(name);

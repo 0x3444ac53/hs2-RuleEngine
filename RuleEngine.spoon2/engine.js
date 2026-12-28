@@ -5,7 +5,7 @@ const automation_1 = require("./automation");
 function encapsulate(automation) {
     return {
         name: automation.name,
-        start: () => (0, automation_1.start)(automation).stop,
+        start: () => (0, automation_1.start)(automation),
     };
 }
 function createEngine() {
@@ -22,7 +22,9 @@ function createEngine() {
             throw new Error(`unknown automation: ${name}`);
         if (running.has(name))
             return;
-        running.set(name, automation.start());
+        const stop = automation.start();
+        if (stop)
+            running.set(name, stop);
     }
     function stop(name) {
         const cleanup = running.get(name);

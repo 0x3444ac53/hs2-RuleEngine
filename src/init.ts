@@ -9,7 +9,9 @@ export type {
   Rule,
   EventSource,
   Automation,
-  RunningAutomation,
+  Transform,
 } from "./types";
-export { any, all, not } from "./predicates";
-export {mergeSources } from "./sources"
+
+export { any, all, not, contramap } from "./predicates";
+
+export { mergeSources, fromIterable, fromSubscription } from "./sources";
