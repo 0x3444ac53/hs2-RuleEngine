@@ -1,6 +1,6 @@
 {
-    "name": "RuleEngine",
-    "author": "0x3444ac53",
-    "version": "1.0.2",
-    "description": "A declarative, event-driven automation engine."
+  "name": "RuleEngine",
+  "author": "0x3444ac53",
+  "version": "1.1.0",
+  "description": "A declarative, event-driven automation engine."
 }
