@@ -10,8 +10,10 @@ export type {
   EventSource,
   Automation,
   Transform,
+  RuleResult,
+  TypeGuard
 } from "./types";
 
 export { any, all, not, contramap } from "./predicates";
-
+export { rule, evaluate } from "./rules";
 export { mergeSources, fromIterable, fromSubscription } from "./sources";

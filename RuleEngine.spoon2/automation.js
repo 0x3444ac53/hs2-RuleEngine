@@ -2,18 +2,14 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.process = process;
 exports.start = start;
+const rules_1 = require("./rules");
 async function process(automation, event) {
     if (automation.filter && !automation.filter(event))
         return undefined;
     const value = automation.transform
         ? await automation.transform(event)
         : event;
-    for (const rule of automation.rules) {
-        if (rule.predicate(value)) {
-            return await rule.action(value);
-        }
-    }
-    return undefined;
+    return (0, rules_1.evaluate)(value, automation.rules);
 }
 function start(automation) {
     return automation.source((value) => {

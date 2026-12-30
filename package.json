@@ -19,7 +19,7 @@
     "prepare": "npm run build:core",
     "dev": "tsc -p tsconfig.spoon.json --watch",
     "check": "tsc --noEmit",
-    "test": "npm run build && node --test tests/*.test.cjs"
+    "test": "npm run build && tsx --test --test-timeout=5000 tests/*.test.*"
   },
   "keywords": [
     "hammerspoon",
@@ -31,6 +31,7 @@
   "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
+    "tsx": "^4.23.18",
     "typescript": "^7.1.2"
   }
 }

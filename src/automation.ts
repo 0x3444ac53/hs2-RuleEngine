@@ -1,3 +1,4 @@
+import { evaluate } from "./rules";
 import { Automation} from "./types";
 
 export async function process<T, A, E = T>(
@@ -9,12 +10,7 @@ export async function process<T, A, E = T>(
     ? await automation.transform(event)
     : (event as unknown as T);
 
-  for (const rule of automation.rules) {
-    if (rule.predicate(value)) {
-      return await rule.action(value);
-    }
-  }
-  return undefined;
+  return evaluate(value, automation.rules)
 }
 
 export function start<T, A, E = T>(

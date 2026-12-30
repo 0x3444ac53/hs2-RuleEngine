@@ -1,9 +1,9 @@
-
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
 const { process, start } = require("../dist/automation.js");
 const { fromIterable } = require("../dist/sources.js");
+const { rule } = require("../dist/rules.js");
 
 // Test helpers
 
@@ -26,10 +26,10 @@ function makeAutomation(overrides = {}) {
 test("process accepts input accepted by the filter", async () => {
   const automation = makeAutomation({
     rules: [
-      {
-        predicate: () => true,
-        action: n => n * 2,
-      },
+      rule(
+        () => true,
+        n => n * 2,
+      ),
     ],
   });
 
@@ -40,14 +40,14 @@ test("process ignores input rejected by the filter", async () => {
   const automation = makeAutomation({
     filter: () => false,
     rules: [
-      {
-        predicate: () => {
+      rule(
+        () => {
           assert.fail("Predicate should not be evaluated");
         },
-        action: () => {
+        () => {
           assert.fail("Action should not be executed");
         },
-      },
+      ),
     ],
   });
 
@@ -57,12 +57,12 @@ test("process ignores input rejected by the filter", async () => {
 test("process returns undefined when no rule matches", async () => {
   const automation = makeAutomation({
     rules: [
-      {
-        predicate: () => false,
-        action: () => {
+      rule(
+        () => false,
+        () => {
           assert.fail("Action should not be executed");
         },
-      },
+      ),
     ],
   });
 
@@ -72,22 +72,22 @@ test("process returns undefined when no rule matches", async () => {
 test("process executes only the first matching rule", async () => {
   const automation = makeAutomation({
     rules: [
-      {
-        predicate: () => false,
-        action: () => {
+      rule(
+        () => false,
+        () => {
           assert.fail("Non-matching action was executed");
         },
-      },
-      {
-        predicate: () => true,
-        action: () => "first",
-      },
-      {
-        predicate: () => true,
-        action: () => {
+      ),
+      rule(
+        () => true,
+        () => "first",
+      ),
+      rule(
+        () => true,
+        () => {
           assert.fail("Second matching action was executed");
         },
-      },
+      ),
     ],
   });
 
@@ -97,10 +97,10 @@ test("process executes only the first matching rule", async () => {
 test("process returns the result of a synchronous action", async () => {
   const automation = makeAutomation({
     rules: [
-      {
-        predicate: () => true,
-        action: n => n * 2,
-      },
+      rule(
+        () => true,
+        n => n * 2,
+      ),
     ],
   });
 
@@ -110,10 +110,10 @@ test("process returns the result of a synchronous action", async () => {
 test("process resolves the result of an asynchronous action", async () => {
   const automation = makeAutomation({
     rules: [
-      {
-        predicate: () => true,
-        action: async n => n * 2,
-      },
+      rule(
+        () => true,
+        async n => n * 2,
+      ),
     ],
   });
 
@@ -123,12 +123,12 @@ test("process resolves the result of an asynchronous action", async () => {
 test("process propagates synchronous action errors", async () => {
   const automation = makeAutomation({
     rules: [
-      {
-        predicate: () => true,
-        action: () => {
+      rule(
+        () => true,
+        () => {
           throw new Error("Action failed");
         },
-      },
+      ),
     ],
   });
 
@@ -141,12 +141,12 @@ test("process propagates synchronous action errors", async () => {
 test("process propagates asynchronous action errors", async () => {
   const automation = makeAutomation({
     rules: [
-      {
-        predicate: () => true,
-        action: async () => {
+      rule(
+        () => true,
+        async () => {
           throw new Error("Async action failed");
         },
-      },
+      ),
     ],
   });
 
@@ -163,10 +163,10 @@ test("process filters the original event before transforming it", async () => {
     filter: event => event.accepted,
     transform: event => event.value,
     rules: [
-      {
-        predicate: n => n === 5,
-        action: n => n * 2,
-      },
+      rule(
+        n => n === 5,
+        n => n * 2,
+      ),
     ],
   });
 
@@ -194,10 +194,10 @@ test("process passes transformed values to predicates and actions", async () => 
   const automation = makeAutomation({
     transform: event => event.value,
     rules: [
-      {
-        predicate: n => n === 5,
-        action: n => n * 2,
-      },
+      rule(
+        n => n === 5,
+        n => n * 2,
+      ),
     ],
   });
 
@@ -211,10 +211,10 @@ test("process supports asynchronous transformations", async () => {
   const automation = makeAutomation({
     transform: async event => event.value,
     rules: [
-      {
-        predicate: n => n === 5,
-        action: n => n * 2,
-      },
+      rule(
+        n => n === 5,
+        n => n * 2,
+      ),
     ],
   });
 
@@ -246,10 +246,10 @@ test("start processes values emitted by a finite source", () => {
     source: fromArray([1, 2, 3, 4, 5, 6]),
     filter: n => n % 2 === 0,
     rules: [
-      {
-        predicate: () => true,
-        action: n => results.push(n),
-      },
+      rule(
+        () => true,
+        n => results.push(n),
+      ),
     ],
   });
 
@@ -271,10 +271,10 @@ test("finite automations can be started repeatedly", () => {
   const automation = makeAutomation({
     source: fromArray([1, 2]),
     rules: [
-      {
-        predicate: () => true,
-        action: n => results.push(n),
-      },
+      rule(
+        () => true,
+        n => results.push(n),
+      ),
     ],
   });
 
@@ -301,14 +301,14 @@ test("finite source completion does not wait for asynchronous actions", async ()
   const automation = makeAutomation({
     source: fromArray([1]),
     rules: [
-      {
-        predicate: () => true,
-        action: async value => {
+      rule(
+        () => true,
+        async value => {
           await pending;
           results.push(value);
           complete();
         },
-      },
+      ),
     ],
   });
 
@@ -372,10 +372,10 @@ test("start processes events emitted after subscription", () => {
       };
     },
     rules: [
-      {
-        predicate: () => true,
-        action: value => results.push(value),
-      },
+      rule(
+        () => true,
+        value => results.push(value),
+      ),
     ],
   });
 
@@ -415,12 +415,12 @@ test("start catches and logs processing errors", async t => {
   const automation = makeAutomation({
     source: fromArray([1]),
     rules: [
-      {
-        predicate: () => true,
-        action: () => {
+      rule(
+        () => true,
+        () => {
           throw error;
         },
-      },
+      ),
     ],
   });
 

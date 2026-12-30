@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 
 const { createEngine } = require("../dist/engine.js");
 const { fromIterable } = require("../dist/sources.js");
+const { rule } = require("../dist/rules.js");
 
 // Fixtures
 
@@ -133,10 +134,10 @@ test("start consumes a finite source", () => {
 
   const fixture = makeFiniteAutomation("example", [1, 2, 3], {
     rules: [
-      {
-        predicate: () => true,
-        action: value => results.push(value),
-      },
+      rule(
+        () => true,
+        value => results.push(value),
+      ),
     ],
   });
 
@@ -165,10 +166,10 @@ test("finite automations can be started repeatedly without stopping", () => {
 
   const fixture = makeFiniteAutomation("example", [1, 2], {
     rules: [
-      {
-        predicate: () => true,
-        action: value => results.push(value),
-      },
+      rule(
+        () => true,
+        value => results.push(value),
+      ),
     ],
   });
 
@@ -442,19 +443,19 @@ test("engine processes automations with different event types", () => {
 
   const numbers = makeAutomation("numbers", {
     rules: [
-      {
-        predicate: value => typeof value === "number",
-        action: value => results.push(value * 2),
-      },
+      rule(
+        value => typeof value === "number",
+        value => results.push(value * 2),
+      ),
     ],
   });
 
   const strings = makeAutomation("strings", {
     rules: [
-      {
-        predicate: value => typeof value === "string",
-        action: value => results.push(value.toUpperCase()),
-      },
+      rule(
+        value => typeof value === "string",
+        value => results.push(value.toUpperCase()),
+      ),
     ],
   });
 
@@ -474,10 +475,10 @@ test("stopped automations no longer receive source events", () => {
 
   const fixture = makeAutomation("example", {
     rules: [
-      {
-        predicate: () => true,
-        action: value => results.push(value),
-      },
+      rule(
+        () => true,
+        value => results.push(value),
+      ),
     ],
   });
 
@@ -508,14 +509,14 @@ test("pending asynchronous actions do not affect finite source lifecycle", async
 
   const fixture = makeFiniteAutomation("example", [1], {
     rules: [
-      {
-        predicate: () => true,
-        action: async value => {
+      rule(
+        () => true,
+        async value => {
           await pending;
           results.push(value);
           complete();
         },
-      },
+      ),
     ],
   });
 

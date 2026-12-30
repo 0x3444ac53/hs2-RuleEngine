@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fromSubscription = exports.fromIterable = exports.mergeSources = exports.contramap = exports.not = exports.all = exports.any = exports.start = exports.process = exports.createEngine = void 0;
+exports.fromSubscription = exports.fromIterable = exports.mergeSources = exports.evaluate = exports.rule = exports.contramap = exports.not = exports.all = exports.any = exports.start = exports.process = exports.createEngine = void 0;
 var engine_1 = require("./engine");
 Object.defineProperty(exports, "createEngine", { enumerable: true, get: function () { return engine_1.createEngine; } });
 var automation_1 = require("./automation");
@@ -11,6 +11,9 @@ Object.defineProperty(exports, "any", { enumerable: true, get: function () { ret
 Object.defineProperty(exports, "all", { enumerable: true, get: function () { return predicates_1.all; } });
 Object.defineProperty(exports, "not", { enumerable: true, get: function () { return predicates_1.not; } });
 Object.defineProperty(exports, "contramap", { enumerable: true, get: function () { return predicates_1.contramap; } });
+var rules_1 = require("./rules");
+Object.defineProperty(exports, "rule", { enumerable: true, get: function () { return rules_1.rule; } });
+Object.defineProperty(exports, "evaluate", { enumerable: true, get: function () { return rules_1.evaluate; } });
 var sources_1 = require("./sources");
 Object.defineProperty(exports, "mergeSources", { enumerable: true, get: function () { return sources_1.mergeSources; } });
 Object.defineProperty(exports, "fromIterable", { enumerable: true, get: function () { return sources_1.fromIterable; } });
